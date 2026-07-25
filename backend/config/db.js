@@ -34,16 +34,8 @@ const connectDB = async () => {
         await sequelize.authenticate();
         console.log("MySQL Connected...");
 
-        await sequelize.sync(); // Schema verified
+        await sequelize.sync({ alter: true }); // Schema verified
         console.log("Database Synced...");
-
-        // Forcefully add webhookToken if alter fails
-        try {
-            await sequelize.query("ALTER TABLE Users ADD COLUMN webhookToken VARCHAR(255) NULL UNIQUE;");
-            console.log("Forced webhookToken column creation.");
-        } catch (err) {
-            // Ignore if exists
-        }
     } catch (error) {
         console.error("Error connecting to MySQL:", error.message);
         process.exit(1);
