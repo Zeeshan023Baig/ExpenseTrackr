@@ -47,6 +47,18 @@ const connectDB = async () => {
             });
             console.log("Added webhookToken to Users table.");
         }
+        if (!Object.keys(columns).some(name => name.toLowerCase() === "resetpasswordtoken")) {
+            await queryInterface.addColumn(userTable, "resetPasswordToken", {
+                type: DataTypes.STRING(64),
+                allowNull: true,
+            });
+        }
+        if (!Object.keys(columns).some(name => name.toLowerCase() === "resetpasswordexpires")) {
+            await queryInterface.addColumn(userTable, "resetPasswordExpires", {
+                type: DataTypes.DATE,
+                allowNull: true,
+            });
+        }
         const indexes = await queryInterface.showIndex(userTable);
         const isFullUniqueIndex = (index, field) => index.unique && !index.primary &&
             index.fields.length === 1 && index.fields[0].attribute.toLowerCase() === field.toLowerCase() &&
