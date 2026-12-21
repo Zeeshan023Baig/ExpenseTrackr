@@ -61,6 +61,7 @@ const ExpenseForm = ({ onSubmit, initialData = null, onCancel }) => {
 
       setFormData(prev => ({
         ...prev,
+        description: prev.description?.trim() || (typeof merchant === 'string' ? merchant.trim() : (prev.description || '')),
         amount: amount || prev.amount,
         category: category && categories.includes(category) ? category : (category || prev.category),
         date: date || prev.date
