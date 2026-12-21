@@ -1,0 +1,24 @@
+name: ExpenseTrackr uptime
+
+on:
+  schedule:
+    # Every ten minutes from 07:30 to 23:20 India Standard Time.
+    # Keeping the free instance warm only during this window conserves shared hours.
+    - cron: '*/10 2-17 * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: expensetrackr-uptime
+  cancel-in-progress: true
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check public backend health
+        run: |
+          curl --fail --silent --show-error --connect-timeout 15 --max-time 85 \
+            'https://expense-trackr-api-b0v1.onrender.com/api/health' \
+            | grep -Eq '"status"[[:space:]]*:[[:space:]]*"ok"'
