@@ -9,7 +9,7 @@ const envPath = path.join(__dirname, '.env');
 
 console.log('Loading .env from:', envPath);
 const result = dotenv.config({ path: envPath });
-if (result.error) {
+if (result.error && result.error.code !== "ENOENT") {
   console.error('Error loading .env:', result.error);
 }
 
@@ -27,7 +27,7 @@ import aiRoutes from "./routes/aiRoutes.js";
 import smsRoutes from "./routes/smsRoutes.js";
 
 // Connect to database
-connectDB();
+await connectDB();
 
 const app = express();
 
@@ -35,10 +35,10 @@ app.use(cors());
 app.use(express.json());
 
 app.use((req, res, next) => {
-    console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
-    if (req.method === 'POST' || req.method === 'PUT') {
-        console.log('Body:', { ...req.body, password: req.body.password ? '***' : undefined });
-    }
+    const safePath = req.path
+        .replace(/^\/api\/sms\/webhook\/[^/]+/, "/api/sms/webhook/[redacted]")
+        .replace(/^\/api\/auth\/reset-password\/[^/]+/, "/api/auth/reset-password/[redacted]");
+    console.log(`[${new Date().toISOString()}] ${req.method} ${safePath}`);
     next();
 });
 
