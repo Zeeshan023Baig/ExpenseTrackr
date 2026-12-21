@@ -15,7 +15,7 @@ export const scanReceipts = async (files) => {
         }
 
         const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({ model: "gemini-flash-latest" }, { apiVersion: "v1beta" });
+        const models = [...new Set([process.env.GEMINI_OCR_MODEL || "gemini-3.8-flash", "gemini-helium"])];
 
         // Prepare image parts for Gemini
         const imageParts = files.map(file => ({
@@ -42,11 +42,20 @@ export const scanReceipts = async (files) => {
     - Return ONLY the JSON string. Do not use Markdown code blocks.
     `;
 
-        const result = await model.generateContent([prompt, ...imageParts]);
-        const response = await result.response;
-        const text = response.text();
-
-        console.log('[Gemini OCR] Response:', text);
+        let text;
+        for (const modelName of models) {
+            const model = genAI.getGenerativeModel({ model: modelName }, { apiVersion: "v1beta" });
+            try {
+                const result = await model.generateContent([prompt, ...imageParts]);
+                text = result.response.text();
+                break;
+            } catch (error) {
+                const retryable = [404, 429, 500, 503, 504].includes(error.status);
+                if (!retryable || modelName === models[models.length - 1]) throw error;
+                console.warn(`[Gemini OCR] ${modelName} unavailable (${error.status}); trying fallback.`);
+                await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+        }
 
         // Clean up markdown if Gemini adds it
         const cleanText = text.replace(/```json/g, '').replace(/```/g, '').trim();
@@ -54,7 +63,13 @@ export const scanReceipts = async (files) => {
         return JSON.parse(cleanText);
 
     } catch (error) {
-        console.error("Gemini OCR Error:", error);
-        throw new Error(`AI Scan Failed: ${error.message}`);
+        console.error("Gemini OCR Error:", error.status || error.name);
+        if ([429, 500, 503, 504].includes(error.status)) {
+            throw new Error("Gemini is temporarily busy. Please retry or enter the expense manually.");
+        }
+        if (error.status === 400 || error.status === 403 || error.status === 404) {
+            throw new Error("Gemini receipt scanning is currently unavailable. Please try again later.");
+        }
+        throw new Error("Unable to extract the receipt. Please try a clearer image or enter the details manually.");
     }
 };
