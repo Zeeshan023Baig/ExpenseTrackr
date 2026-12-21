@@ -130,7 +130,9 @@ const forgotPassword = async (req, res) => {
             return res.status(400).json({ message: 'Please enter your email address.' });
         }
         const { SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_FROM, SMTP_PORT } = process.env;
-        if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS || !SMTP_FROM) {
+        const { BREVO_API_KEY, BREVO_SENDER_EMAIL } = process.env;
+        const useBrevo = Boolean(BREVO_API_KEY && BREVO_SENDER_EMAIL);
+        if (!useBrevo && (!SMTP_HOST || !SMTP_USER || !SMTP_PASS || !SMTP_FROM)) {
             return res.status(503).json({ message: 'Password reset email is currently unavailable. Please contact support.' });
         }
         const message = 'If an account exists for this email address, a password reset link will be sent.';
@@ -146,28 +148,44 @@ const forgotPassword = async (req, res) => {
         const frontendUrl = process.env.FRONTEND_URL || (process.env.NODE_ENV === 'production'
             ? 'https://expense-trackr-psi.vercel.app' : 'http://localhost:3000');
         const resetUrl = new URL('/reset-password/' + resetToken, frontendUrl).toString();
-        const port = Number(SMTP_PORT || 587);
-        const transporter = nodemailer.createTransport({
-            host: SMTP_HOST,
-            port,
-            secure: port === 465,
-            auth: { user: SMTP_USER, pass: SMTP_PASS },
-            connectionTimeout: 10000,
-            greetingTimeout: 10000,
-            socketTimeout: 15000,
-        });
+        const subject = 'Reset your ExpenseTrackr password';
+        const textContent = 'Open this link within one hour to reset your password: ' + resetUrl + '\n\nIf you did not request a reset, you can ignore this email.';
         try {
-            await transporter.sendMail({
-                from: SMTP_FROM,
-                to: user.email,
-                subject: 'Reset your ExpenseTrackr password',
-                text: 'Open this link within one hour to reset your password: ' + resetUrl + '\n\nIf you did not request a reset, you can ignore this email.',
-            });
+            if (useBrevo) {
+                const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+                    method: 'POST',
+                    headers: { 'api-key': BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+                    body: JSON.stringify({
+                        sender: { name: 'ExpenseTrackr', email: BREVO_SENDER_EMAIL },
+                        to: [{ email: user.email }],
+                        subject,
+                        textContent,
+                    }),
+                    signal: AbortSignal.timeout(15000),
+                });
+                if (!response.ok) {
+                    const error = new Error('Brevo email delivery failed');
+                    error.code = 'BREVO_HTTP_' + response.status;
+                    throw error;
+                }
+            } else {
+                const port = Number(SMTP_PORT || 587);
+                const transporter = nodemailer.createTransport({
+                    host: SMTP_HOST,
+                    port,
+                    secure: port === 465,
+                    auth: { user: SMTP_USER, pass: SMTP_PASS },
+                    connectionTimeout: 10000,
+                    greetingTimeout: 10000,
+                    socketTimeout: 15000,
+                });
+                await transporter.sendMail({ from: SMTP_FROM, to: user.email, subject, text: textContent });
+            }
         } catch (mailError) {
             await User.update({ resetPasswordToken: null, resetPasswordExpires: null }, {
                 where: { id: user.id, resetPasswordToken: hashedToken }
             });
-            console.error('Password reset delivery failed:', mailError.code || 'SMTP error');
+            console.error('Password reset delivery failed:', mailError.code || mailError.name || 'Email provider error');
             return res.status(503).json({ message: 'Password reset email is currently unavailable. Please try again later.' });
         }
         return res.status(200).json({ message });
