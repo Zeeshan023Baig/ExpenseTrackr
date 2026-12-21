@@ -35,6 +35,10 @@ const User = sequelize.define('User', {
         type: DataTypes.FLOAT,
         defaultValue: 0
     },
+    resetPasswordToken: {
+      type: DataTypes.STRING(64),
+      allowNull: true,
+    },
     resetPasswordExpires: {
         type: DataTypes.DATE,
         allowNull: true
