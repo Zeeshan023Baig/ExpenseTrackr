@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { FiMail, FiLock, FiArrowRight, FiX, FiEye, FiEyeOff } from 'react-icons/fi'
@@ -14,10 +14,12 @@ const Login = () => {
         password: ''
     })
     const [loading, setLoading] = useState(false)
+    const submitting = useRef(false)
     const [showPassword, setShowPassword] = useState(false)
     const [showForgotPassword, setShowForgotPassword] = useState(false)
     const [resetEmail, setResetEmail] = useState('')
     const [resetLoading, setResetLoading] = useState(false)
+    const resetting = useRef(false)
 
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value })
@@ -25,6 +27,8 @@ const Login = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault()
+        if (submitting.current) return
+        submitting.current = true
         setLoading(true)
         try {
             await login(formData)
@@ -32,17 +36,20 @@ const Login = () => {
         } catch (error) {
             // Error handled in context
         } finally {
+            submitting.current = false
             setLoading(false)
         }
     }
 
     const handleForgotPassword = async (e) => {
         e.preventDefault()
+        if (resetting.current) return
         if (!resetEmail) {
             toast.error('Please enter your email address')
             return
         }
 
+        resetting.current = true
         setResetLoading(true)
         try {
             await authAPI.forgotPassword(resetEmail)
@@ -53,6 +60,7 @@ const Login = () => {
             const message = error.response?.data?.message || 'Failed to send reset email. Please try again.'
             toast.error(message)
         } finally {
+            resetting.current = false
             setResetLoading(false)
         }
     }

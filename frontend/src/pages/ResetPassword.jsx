@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { FiLock, FiArrowRight, FiCheckCircle } from 'react-icons/fi'
@@ -13,6 +13,7 @@ const ResetPassword = () => {
         confirmPassword: ''
     })
     const [loading, setLoading] = useState(false)
+    const submitting = useRef(false)
     const [success, setSuccess] = useState(false)
 
     const handleChange = (e) => {
@@ -21,6 +22,7 @@ const ResetPassword = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault()
+        if (submitting.current) return
 
         if (passwords.password !== passwords.confirmPassword) {
             toast.error('Passwords do not match')
@@ -32,6 +34,7 @@ const ResetPassword = () => {
             return
         }
 
+        submitting.current = true
         setLoading(true)
         try {
             await authAPI.resetPassword(token, passwords.password)
@@ -45,6 +48,7 @@ const ResetPassword = () => {
             const message = error.response?.data?.message || 'Failed to reset password. The link may be invalid or expired.'
             toast.error(message)
         } finally {
+            submitting.current = false
             setLoading(false)
         }
     }

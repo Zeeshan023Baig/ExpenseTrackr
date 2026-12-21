@@ -43,17 +43,29 @@ export const scanReceipts = async (files) => {
     `;
 
         let text;
-        for (const modelName of models) {
-            const model = genAI.getGenerativeModel({ model: modelName }, { apiVersion: "v1beta" });
+        // Alternate models after transient failures. Bound retries to protect free quota.
+        const attempts = [...models, ...models.slice(0, 1)];
+        for (let attempt = 0; attempt < attempts.length; attempt++) {
+            const modelName = attempts[attempt];
+            const model = genAI.getGenerativeModel({ model: modelName }, { apiVersion: "v1beta", timeout: 40000 });
             try {
                 const result = await model.generateContent([prompt, ...imageParts]);
                 text = result.response.text();
                 break;
             } catch (error) {
-                const retryable = [404, 429, 500, 503, 504].includes(error.status);
-                if (!retryable || modelName === models[models.length - 1]) throw error;
-                console.warn(`[Gemini OCR] ${modelName} unavailable (${error.status}); trying fallback.`);
-                await new Promise(resolve => setTimeout(resolve, 1000));
+                const retryable = [408, 429, 500, 502, 503, 504].includes(error.status) ||
+                    error.name === 'AbortError' || /timeout|aborted/i.test(error.message || '');
+                if (!retryable && error.status !== 404) throw error;
+                // A missing model and exhausted quota should not be called repeatedly.
+                if (error.status === 404 || error.status === 429) {
+                    for (let later = attempts.length - 1; later > attempt; later--) {
+                        if (attempts[later] === modelName) attempts.splice(later, 1);
+                    }
+                }
+                if (attempt === attempts.length - 1) throw error;
+                const delay = Math.min(1000 * 2 ** attempt, 8000) + Math.floor(Math.random() * 250);
+                console.warn(`[Gemini OCR] ${modelName} unavailable; retrying in ${delay}ms.`);
+                await new Promise(resolve => setTimeout(resolve, delay));
             }
         }
 
@@ -64,7 +76,7 @@ export const scanReceipts = async (files) => {
 
     } catch (error) {
         console.error("Gemini OCR Error:", error.status || error.name);
-        if ([429, 500, 503, 504].includes(error.status)) {
+        if ([408, 429, 500, 502, 503, 504].includes(error.status) || error.name === 'AbortError' || /timeout|aborted/i.test(error.message || '')) {
             throw new Error("Gemini is temporarily busy. Please retry or enter the expense manually.");
         }
         if (error.status === 400 || error.status === 403 || error.status === 404) {

@@ -2,13 +2,14 @@ import express from 'express';
 import multer from 'multer';
 import { scanReceipts } from '../services/ocrService.js';
 import fs from 'fs';
+import { protect } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 
 // Multer Config (Temp storage)
 const upload = multer({ dest: 'uploads/' });
 
-router.post('/scan', upload.array('images', 5), async (req, res) => {
+router.post('/scan', protect, upload.array('images', 5), async (req, res) => {
     if (!req.files || req.files.length === 0) {
         return res.status(400).json({ message: 'No images uploaded' });
     }

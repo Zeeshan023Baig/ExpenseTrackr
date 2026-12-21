@@ -19,6 +19,7 @@ const AddExpense = () => {
       const message = error.response?.data?.message || error.message || 'Failed to add expense'
       toast.error(`Error: ${message}`)
       console.error(error)
+      throw error
     }
   }
 

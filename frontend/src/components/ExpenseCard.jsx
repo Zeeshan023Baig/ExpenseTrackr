@@ -1,4 +1,4 @@
-import { useState, useContext } from 'react'
+import { useState, useContext, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { FiTrash2, FiEdit2, FiCalendar, FiCheck, FiX, FiLayers } from 'react-icons/fi'
 import toast from 'react-hot-toast'
@@ -12,6 +12,9 @@ const ExpenseCard = ({ expense, onUpdate, onDelete }) => {
   const [tempCategory, setTempCategory] = useState(expense.category)
   const [tempDate, setTempDate] = useState(new Date(expense.date || expense.createdAt).toISOString().split('T')[0])
   const [isUpdating, setIsUpdating] = useState(false)
+  const updating = useRef(false)
+  const deleting = useRef(false)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   const getCategoryColor = (category) => {
     const colors = {
@@ -35,6 +38,7 @@ const ExpenseCard = ({ expense, onUpdate, onDelete }) => {
   }
 
   const handleSave = async () => {
+    if (updating.current) return
     const hasAmountChanged = Number(tempAmount) !== Number(expense.amount)
     const hasDescriptionChanged = tempDescription.trim() !== expense.description.trim()
     const hasCategoryChanged = tempCategory !== expense.category
@@ -56,6 +60,7 @@ const ExpenseCard = ({ expense, onUpdate, onDelete }) => {
       return
     }
 
+    updating.current = true
     setIsUpdating(true)
     try {
       // If categories doesn't include the new one, add it first
@@ -74,7 +79,22 @@ const ExpenseCard = ({ expense, onUpdate, onDelete }) => {
     } catch (error) {
       toast.error('Failed to update')
     } finally {
+      updating.current = false
       setIsUpdating(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (deleting.current) return
+    deleting.current = true
+    setIsDeleting(true)
+    try {
+      await onDelete(expense.id)
+    } catch (error) {
+      toast.error('Failed to delete expense. Please try again.')
+    } finally {
+      deleting.current = false
+      setIsDeleting(false)
     }
   }
 
@@ -217,13 +237,15 @@ const ExpenseCard = ({ expense, onUpdate, onDelete }) => {
             <div className="flex gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity md:translate-x-4 md:group-hover:translate-x-0">
               <button
                 onClick={() => setIsEditing(true)}
+                disabled={isDeleting}
                 className="p-2.5 text-surface-400 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-all"
                 title="Edit Details"
               >
                 <FiEdit2 size={18} />
               </button>
               <button
-                onClick={() => onDelete(expense.id)}
+                onClick={handleDelete}
+                disabled={isDeleting}
                 className="p-2.5 text-surface-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
                 title="Delete"
               >
@@ -234,7 +256,7 @@ const ExpenseCard = ({ expense, onUpdate, onDelete }) => {
         </div>
       </div>
 
-      {isUpdating && (
+      {(isUpdating || isDeleting) && (
         <div className="absolute inset-0 bg-white/50 backdrop-blur-[1px] flex items-center justify-center">
           <div className="w-5 h-5 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
         </div>

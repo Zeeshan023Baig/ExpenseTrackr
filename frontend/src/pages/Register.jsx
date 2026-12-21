@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { FiUser, FiMail, FiLock, FiArrowRight, FiPhone, FiEye, FiEyeOff } from 'react-icons/fi'
@@ -15,6 +15,7 @@ const Register = () => {
         password: ''
     })
     const [loading, setLoading] = useState(false)
+    const submitting = useRef(false)
     const [showPassword, setShowPassword] = useState(false)
 
     const handleChange = (e) => {
@@ -23,6 +24,7 @@ const Register = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault()
+        if (submitting.current) return
         
         // Mobile number validation (exactly 10 digits)
         const phoneRegex = /^\d{10}$/
@@ -31,6 +33,7 @@ const Register = () => {
             return
         }
         
+        submitting.current = true
         setLoading(true)
         try {
             await register(formData)
@@ -38,6 +41,7 @@ const Register = () => {
         } catch (error) {
             // Error handled in context
         } finally {
+            submitting.current = false
             setLoading(false)
         }
     }

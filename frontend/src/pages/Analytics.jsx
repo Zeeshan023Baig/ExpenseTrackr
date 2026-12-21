@@ -1,4 +1,4 @@
-import { useContext, useState, useMemo } from 'react'
+import { useContext, useState, useMemo, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ExpenseContext } from '../context/ExpenseContext'
 import { useTheme } from '../context/ThemeContext'
@@ -19,6 +19,8 @@ const Analytics = () => {
   const [savingsGoal, setSavingsGoal] = useState(0)
   const [isEditingBudget, setIsEditingBudget] = useState(false)
   const [newBudget, setNewBudget] = useState(budget)
+  const savingBudget = useRef(false)
+  const [isSavingBudget, setIsSavingBudget] = useState(false)
   const [trendEndDate, setTrendEndDate] = useState(new Date().toISOString().split('T')[0])
 
   // -- Derived Data --
@@ -96,12 +98,18 @@ const Analytics = () => {
 
   // -- Handlers --
   const handleSaveBudget = async () => {
+    if (savingBudget.current) return
+    savingBudget.current = true
+    setIsSavingBudget(true)
     try {
       await updateUserBudget(Number(newBudget))
       setIsEditingBudget(false)
       toast.success('Budget updated successfully!')
     } catch (error) {
       toast.error('Failed to update budget')
+    } finally {
+      savingBudget.current = false
+      setIsSavingBudget(false)
     }
   }
 
@@ -157,8 +165,8 @@ const Analytics = () => {
                     autoFocus
                   />
                   <div className="flex gap-1 ml-2">
-                    <button onClick={handleSaveBudget} className="p-2 bg-brand-500 text-white rounded-xl hover:bg-brand-600 transition-all shadow-lg shadow-brand-500/20"><FiCheck /></button>
-                    <button onClick={() => setIsEditingBudget(false)} className="p-2 bg-surface-200 dark:bg-surface-800 text-surface-600 dark:text-surface-300 rounded-xl hover:bg-surface-300 dark:hover:bg-surface-700 transition-all"><FiX /></button>
+                    <button onClick={handleSaveBudget} disabled={isSavingBudget} aria-label="Save budget" className="p-2 bg-brand-500 text-white rounded-xl hover:bg-brand-600 transition-all shadow-lg shadow-brand-500/20"><FiCheck /></button>
+                    <button onClick={() => setIsEditingBudget(false)} disabled={isSavingBudget} aria-label="Cancel budget edit" className="p-2 bg-surface-200 dark:bg-surface-800 text-surface-600 dark:text-surface-300 rounded-xl hover:bg-surface-300 dark:hover:bg-surface-700 transition-all"><FiX /></button>
                   </div>
                 </div>
               ) : (

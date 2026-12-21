@@ -1,26 +1,18 @@
 import Category from '../models/Category.js';
 
+const defaults = ['Food', 'Transportation', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Subscription', 'Other'];
+
+export const getUserCategories = async (userId) => {
+    const categories = await Category.findAll({
+        where: { userId },
+        order: [['name', 'ASC']],
+    });
+    return [...new Set([...defaults, ...categories.map(category => category.name)])];
+};
+
 export const getCategories = async (req, res) => {
     try {
-        const categories = await Category.findAll({
-            where: { userId: req.user.id },
-            order: [['name', 'ASC']]
-        });
-
-        // Default categories if user has none
-        const defaults = [
-            'Food', 'Transportation', 'Entertainment', 'Utilities', 'Healthcare', 'Shopping', 'Subscription', 'Other'
-        ];
-
-        if (categories.length === 0) {
-            return res.json(defaults);
-        }
-
-        // Merge defaults with custom ones, ensuring uniqueness
-        const userCats = categories.map(c => c.name);
-        const combined = [...new Set([...defaults, ...userCats])];
-
-        res.json(combined);
+        res.json(await getUserCategories(req.user.id));
     } catch (error) {
         console.error('Error fetching categories:', error);
         res.status(500).json({ message: 'Error fetching categories' });

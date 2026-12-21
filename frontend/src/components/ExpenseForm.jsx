@@ -1,4 +1,4 @@
-import { useContext, useState, useEffect } from 'react'
+import { useContext, useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import toast from 'react-hot-toast'
 import { FiType, FiTag, FiUpload, FiLoader, FiCheckCircle, FiAlertCircle, FiX } from 'react-icons/fi'
@@ -10,6 +10,8 @@ const ExpenseForm = ({ onSubmit, initialData = null, onCancel }) => {
   const { categories, addCategory } = useContext(ExpenseContext)
   const [isScanning, setIsScanning] = useState(false)
   const [previewUrls, setPreviewUrls] = useState([])
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const submitting = useRef(false)
 
   const [formData, setFormData] = useState(
     initialData || {
@@ -54,7 +56,8 @@ const ExpenseForm = ({ onSubmit, initialData = null, onCancel }) => {
       })
 
       const response = await api.post('/ocr/scan', uploadData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 150000
       })
 
       const { amount, merchant, category, date } = response.data
@@ -86,8 +89,9 @@ const ExpenseForm = ({ onSubmit, initialData = null, onCancel }) => {
     setPreviewUrls([])
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
+    if (submitting.current || isScanning) return
 
     if (!formData.description.trim()) {
       toast.error('Description is required')
@@ -101,23 +105,25 @@ const ExpenseForm = ({ onSubmit, initialData = null, onCancel }) => {
 
     const trimmedCategory = formData.category.trim() || 'Other'
 
-    const submit = async () => {
-      try {
-        if (trimmedCategory !== 'Other' && !categories.includes(trimmedCategory)) {
-          await addCategory(trimmedCategory)
-        }
-        onSubmit({ ...formData, category: trimmedCategory })
-
-        if (!initialData) {
-          setFormData({ description: '', amount: '', category: 'Other', date: new Date().toISOString().split('T')[0] })
-          setPreviewUrls([])
-        }
-      } catch (error) {
-        console.error('Error submitting form:', error)
+    submitting.current = true
+    setIsSubmitting(true)
+    try {
+      if (trimmedCategory !== 'Other' && !categories.includes(trimmedCategory)) {
+        await addCategory(trimmedCategory)
       }
-    }
+      await onSubmit({ ...formData, category: trimmedCategory })
 
-    submit()
+      if (!initialData) {
+        setFormData({ description: '', amount: '', category: 'Other', date: new Date().toISOString().split('T')[0] })
+        setPreviewUrls([])
+      }
+    } catch (error) {
+      // Preserve the form so the user can retry without retyping.
+      console.error('Error submitting form:', error)
+    } finally {
+      submitting.current = false
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -135,7 +141,7 @@ const ExpenseForm = ({ onSubmit, initialData = null, onCancel }) => {
             multiple
             onChange={handleImageUpload}
             className="hidden"
-            disabled={isScanning}
+            disabled={isScanning || isSubmitting}
           />
           <div className={`border-2 border-dashed rounded-xl p-6 text-center transition-all duration-300 relative overflow-hidden ${isScanning ? 'border-purple-500 bg-purple-50' : 'border-surface-200 hover:border-purple-400 hover:bg-surface-50'
             }`}>
@@ -260,8 +266,7 @@ const ExpenseForm = ({ onSubmit, initialData = null, onCancel }) => {
             name="date"
             value={formData.date}
             onChange={handleChange}
-            onClick={(e) => e.target.showPicker()}
-            onFocus={(e) => e.target.showPicker()}
+            onClick={(e) => { if (navigator.userActivation?.isActive) e.currentTarget.showPicker?.() }}
             className="input-field"
           />
         </div>
@@ -273,15 +278,16 @@ const ExpenseForm = ({ onSubmit, initialData = null, onCancel }) => {
           whileTap={{ scale: 0.98 }}
           type="submit"
           className="flex-1 py-3.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl font-bold shadow-lg shadow-blue-500/30 hover:shadow-xl transition-all duration-300"
-          disabled={isScanning}
+          disabled={isScanning || isSubmitting}
         >
-          {initialData ? 'Update Expense' : 'Add Expense'}
+          {isSubmitting ? 'Saving expense...' : initialData ? 'Update Expense' : 'Add Expense'}
         </motion.button>
         {onCancel && (
           <motion.button
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             type="button"
+            disabled={isSubmitting}
             onClick={onCancel}
             className="flex-1 py-3.5 bg-surface-100 text-surface-700 rounded-xl font-bold hover:bg-surface-200 transition-colors"
           >

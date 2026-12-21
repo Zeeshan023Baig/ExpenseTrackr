@@ -25,6 +25,7 @@ import reportRoutes from "./routes/reportRoutes.js";
 import ocrRoutes from "./routes/ocrRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
 import smsRoutes from "./routes/smsRoutes.js";
+import dashboardRoutes from "./routes/dashboardRoutes.js";
 
 // Connect to database
 await connectDB();
@@ -47,6 +48,11 @@ app.get("/", (req, res) => {
   res.send("Backend is running 🚀");
 });
 
+// Database initialization completes before the HTTP listener starts.
+app.get("/api/health", (req, res) => {
+  res.set('Cache-Control', 'no-store').json({ status: 'ok' });
+});
+
 // api routes
 console.log('Mounting /api/auth');
 app.use("/api/auth", authRoutes);
@@ -58,6 +64,7 @@ app.use("/api/reports", reportRoutes);
 app.use("/api/ocr", ocrRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/sms", smsRoutes);
+app.use("/api/dashboard", dashboardRoutes);
 
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {

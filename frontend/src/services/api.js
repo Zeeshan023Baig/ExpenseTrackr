@@ -13,16 +13,27 @@ export const API_BASE_URL = getApiUrl()
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 90000,
   headers: {
     'Content-Type': 'application/json'
   }
 })
 
+// Start waking the backend while the user is reading or filling the sign-in form.
+let warmup;
+export const warmBackend = () => {
+  if (!warmup) {
+    warmup = api.get('/health', { skipAuth: true }).catch(() => {}).finally(() => { warmup = null })
+  }
+  return warmup
+}
+
 // Request interceptor
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('authToken')
-    if (token) {
+    config._authToken = config.skipAuth ? null : token
+    if (token && !config.skipAuth) {
       config.headers.Authorization = `Bearer ${token}`
     }
     return config
@@ -33,8 +44,18 @@ api.interceptors.request.use(
 // Response interceptor
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
+  async (error) => {
+    const config = error.config
+    const sameSession = config?.skipAuth || config?._authToken === localStorage.getItem('authToken')
+    const transient = !error.response || [502, 503, 504].includes(error.response.status)
+    // Only retry reads, never writes that may already have succeeded.
+    if (config?.method === 'get' && sameSession && transient && !config._retried && !config.signal?.aborted) {
+      config._retried = true
+      config.timeout = 30000
+      await new Promise(resolve => setTimeout(resolve, 1200))
+      if (config.skipAuth || config._authToken === localStorage.getItem('authToken')) return api(config)
+    }
+    if (error.response?.status === 401 && sameSession && !config?.skipAuth) {
       localStorage.removeItem('authToken')
       window.location.href = '/login'
     }
@@ -43,6 +64,7 @@ api.interceptors.response.use(
 )
 
 export const expenseAPI = {
+  getDashboard: () => api.get('/dashboard'),
   // Expenses
   getAllExpenses: () => api.get('/expenses'),
   getExpenseById: (id) => api.get(`/expenses/${id}`),

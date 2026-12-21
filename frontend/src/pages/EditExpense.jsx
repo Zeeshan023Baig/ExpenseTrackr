@@ -38,6 +38,7 @@ const EditExpense = () => {
         } catch (error) {
             const message = error.response?.data?.message || error.message || 'Failed to update expense'
             toast.error(`Error: ${message}`)
+            throw error
         }
     }
 

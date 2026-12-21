@@ -1,5 +1,6 @@
-import { createContext, useState, useEffect, useContext } from 'react'
-import { authAPI } from '../services/api'
+import { createContext, useState, useEffect, useContext, useRef } from 'react'
+import { authAPI, warmBackend } from '../services/api'
+import LoadingSpinner from '../components/LoadingSpinner'
 import toast from 'react-hot-toast'
 
 export const AuthContext = createContext()
@@ -10,24 +11,35 @@ export const AuthProvider = ({ children }) => {
     const [user, setUser] = useState(null)
     const [loading, setLoading] = useState(true)
 
-    // Check if user is logged in
-    useEffect(() => {
-        const checkLoggedIn = async () => {
-            const token = localStorage.getItem('authToken')
-            if (token) {
-                try {
-                    const { data } = await authAPI.getMe()
-                    setUser(data)
-                } catch (error) {
-                    localStorage.removeItem('authToken')
-                    setUser(null)
-                }
+    const [startupError, setStartupError] = useState(false)
+    const checking = useRef(false)
+
+    const checkLoggedIn = async () => {
+        if (checking.current) return
+        checking.current = true
+        setLoading(true)
+        setStartupError(false)
+        try {
+            if (localStorage.getItem('authToken')) {
+                const { data } = await authAPI.getMe()
+                setUser(data)
+            } else {
+                warmBackend()
             }
+        } catch (error) {
+            if (error.response?.status === 401) {
+                localStorage.removeItem('authToken')
+                setUser(null)
+            } else {
+                setStartupError(true)
+            }
+        } finally {
+            checking.current = false
             setLoading(false)
         }
+    }
 
-        checkLoggedIn()
-    }, [])
+    useEffect(() => { checkLoggedIn() }, [])
 
     const login = async (credentials) => {
         try {
@@ -82,7 +94,13 @@ export const AuthProvider = ({ children }) => {
 
     return (
         <AuthContext.Provider value={value}>
-            {!loading && children}
+            {loading ? <div className="min-h-screen flex flex-col items-center justify-center gap-4 text-center p-4">
+                <LoadingSpinner />
+                <p role="status">Connecting to ExpenseTrackr. The free server may take a moment to wake up.</p>
+            </div> : startupError ? <div className="min-h-screen flex flex-col items-center justify-center gap-4 text-center p-4">
+                <p role="alert">Unable to connect. Your session is still saved.</p>
+                <button className="btn btn-primary" onClick={checkLoggedIn}>Retry</button>
+            </div> : children}
         </AuthContext.Provider>
     )
 }
