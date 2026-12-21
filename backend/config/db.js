@@ -41,26 +41,32 @@ const connectDB = async () => {
         const queryInterface = sequelize.getQueryInterface();
         const columns = await queryInterface.describeTable(userTable);
         if (!Object.keys(columns).some(name => name.toLowerCase() === "webhooktoken")) {
-            const indexes = await queryInterface.showIndex(userTable);
-            // Earlier alter:true runs may have accumulated duplicate unique indexes.
-            // Keep one full unique index per field and free a slot only if needed.
+            await queryInterface.addColumn(userTable, "webhookToken", {
+                type: DataTypes.STRING,
+                allowNull: true,
+            });
+            console.log("Added webhookToken to Users table.");
+        }
+        const indexes = await queryInterface.showIndex(userTable);
+        const isFullUniqueIndex = (index, field) => index.unique && !index.primary &&
+            index.fields.length === 1 && index.fields[0].attribute.toLowerCase() === field.toLowerCase() &&
+            !index.fields[0].length;
+        if (!indexes.some(index => isFullUniqueIndex(index, "webhookToken"))) {
+            // Earlier alter:true runs may have created redundant unique indexes.
             if (indexes.length >= 64) {
                 for (const field of ["username", "email"]) {
-                    const duplicates = indexes.filter(index => index.unique && !index.primary &&
-                        index.fields.length === 1 && index.fields[0].attribute === field &&
-                        !index.fields[0].length);
+                    const duplicates = indexes.filter(index => isFullUniqueIndex(index, field));
                     if (duplicates.length > 1) {
                         await queryInterface.removeIndex(userTable, duplicates[duplicates.length - 1].name);
                         break;
                     }
                 }
             }
-            await queryInterface.addColumn(userTable, "webhookToken", {
-                type: DataTypes.STRING,
-                allowNull: true,
+            await queryInterface.addIndex(userTable, ["webhookToken"], {
                 unique: true,
+                name: "users_webhook_token_unique",
             });
-            console.log("Added webhookToken to Users table.");
+            console.log("Added unique webhookToken index.");
         }
         await sequelize.models.User.findOne({ attributes: ["webhookToken"], raw: true });
     } catch (error) {
