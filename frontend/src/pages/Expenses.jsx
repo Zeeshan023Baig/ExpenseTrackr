@@ -96,8 +96,9 @@ const Expenses = () => {
                             type="date"
                             value={startDate}
                             onChange={(e) => setStartDate(e.target.value)}
-                            onClick={(e) => e.target.showPicker()}
-                            onFocus={(e) => e.target.showPicker()}
+                            onClick={(e) => {
+                                if (navigator.userActivation?.isActive) e.currentTarget.showPicker?.()
+                            }}
                             className="input pl-10 h-11 text-base sm:text-sm"
                             placeholder="Start Date"
                         />
@@ -108,8 +109,9 @@ const Expenses = () => {
                             type="date"
                             value={endDate}
                             onChange={(e) => setEndDate(e.target.value)}
-                            onClick={(e) => e.target.showPicker()}
-                            onFocus={(e) => e.target.showPicker()}
+                            onClick={(e) => {
+                                if (navigator.userActivation?.isActive) e.currentTarget.showPicker?.()
+                            }}
                             className="input pl-10 h-11 text-base sm:text-sm"
                             placeholder="End Date"
                         />
